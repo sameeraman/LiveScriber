@@ -16,7 +16,7 @@ final class SystemAudioCapture: NSObject, ObservableObject {
     var onSamples: (([Float]) -> Void)?
 
     nonisolated(unsafe) private var scStream: SCStream?
-    nonisolated(unsafe) private var sourceRate: Double = 44100
+    nonisolated static let requestedRate = 44_100
 
     // MARK: - Capture
     // No separate permission check — SCShareableContent is the authoritative gate
@@ -48,7 +48,7 @@ final class SystemAudioCapture: NSObject, ObservableObject {
         let config = SCStreamConfiguration()
         config.capturesAudio = true
         config.excludesCurrentProcessAudio = true
-        config.sampleRate = 44100
+        config.sampleRate = Self.requestedRate
         config.channelCount = 1
         // Audio-only: set minimal video to satisfy SCStream requirement
         config.width = 2
@@ -56,8 +56,6 @@ final class SystemAudioCapture: NSObject, ObservableObject {
         config.minimumFrameInterval = CMTime(value: 1, timescale: 30) // 30fps but tiny = minimal CPU
         config.showsCursor = false
         config.capturesShadowsOnly = false
-
-        sourceRate = Double(config.sampleRate)
 
         let stream = SCStream(filter: filter, configuration: config, delegate: self)
         do {
@@ -133,20 +131,23 @@ extension SystemAudioCapture: SCStreamOutput {
         else { return [] }
 
         let count = Int(audioBufferList.mBuffers.mDataByteSize) / MemoryLayout<Float>.size
-        let raw = Array(UnsafeBufferPointer(
+        let raw = withExtendedLifetime(blockBuffer) { Array(UnsafeBufferPointer(
             start: data.assumingMemoryBound(to: Float.self),
             count: count
-        ))
+        )) }
 
-        // Resample 44100 → 16000 using linear interpolation
-        return resampleLinear(raw, fromRate: sourceRate, toRate: 16000)
+        // ScreenCaptureKit can deliver 48 kHz even when 44.1 kHz was requested.
+        let delivered = buffer.formatDescription?.audioStreamBasicDescription?.mSampleRate
+        return Self.whisperSamples(raw, deliveredRate: delivered)
     }
 
     /// Linear interpolation resampler — sufficient quality for speech transcription.
-    nonisolated private func resampleLinear(_ input: [Float], fromRate: Double, toRate: Double) -> [Float] {
-        guard fromRate != toRate, !input.isEmpty else { return input }
-        let ratio     = fromRate / toRate
-        let outCount  = Int(Double(input.count) / ratio)
+    nonisolated static func whisperSamples(_ input: [Float], deliveredRate: Double?) -> [Float] {
+        let rate = deliveredRate ?? Double(requestedRate)
+        guard rate.isFinite, rate >= 1, !input.isEmpty else { return [] }
+        guard rate != 16_000 else { return input }
+        let ratio = rate / 16_000
+        let outCount = Int((Double(input.count) / ratio).rounded())
         var output    = [Float]()
         output.reserveCapacity(outCount)
         for i in 0 ..< outCount {

@@ -4,8 +4,18 @@
 import SwiftUI
 
 @main
+enum EntryPoint {
+    @MainActor static func main() {
+        if CommandLine.arguments.contains("--evaluation-mode") {
+            EvaluationHost.run()
+        } else {
+            livescriberApp.main()
+        }
+    }
+}
+
 struct livescriberApp: App {
-    @StateObject private var model = AppModel()
+    @StateObject private var model = AppModel(prepare: ProcessInfo.processInfo.environment["LIVESCRIBER_TEST_HOST"] == nil)
 
     var body: some Scene {
         // ── Main transcript window ──────────────────────────────────

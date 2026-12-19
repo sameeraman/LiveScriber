@@ -83,9 +83,15 @@ final class SessionManager: ObservableObject {
 
     // MARK: - Output directory
 
+    private let directory: URL?
+
+    init(directory: URL? = nil) {
+        self.directory = directory
+    }
+
     private var outputDirectory: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        let dir = docs.appendingPathComponent("livescriber", isDirectory: true)
+        let dir = directory ?? docs.appendingPathComponent("livescriber", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
