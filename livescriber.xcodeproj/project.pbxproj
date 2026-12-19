@@ -11,11 +11,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		BABE00000000000000000001 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = LiveScriberTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		42ABD66E3007B24B000CE0A7 /* livescriber.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = livescriber.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		42ABD70030075636000CE0A7 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		BABE00000000000000000002 = {isa = PBXFileSystemSynchronizedRootGroup; path = LiveScriberTests; sourceTree = "<group>"; };
 		42ABD6703007B24B000CE0A7 /* livescriber */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = livescriber;
@@ -39,6 +41,7 @@
 			isa = PBXGroup;
 			children = (
 				42ABD70030075636000CE0A7 /* Signing.xcconfig */,
+				BABE00000000000000000002 /* LiveScriberTests */,
 				42ABD6703007B24B000CE0A7 /* livescriber */,
 				42ABD66F3007B24B000CE0A7 /* Products */,
 			);
@@ -48,6 +51,7 @@
 			isa = PBXGroup;
 			children = (
 				42ABD66E3007B24B000CE0A7 /* livescriber.app */,
+				BABE00000000000000000001 /* LiveScriberTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -55,6 +59,18 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		BABE00000000000000000003 /* LiveScriberTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BABE00000000000000000004;
+			buildPhases = (BABE00000000000000000005,);
+			buildRules = ();
+			dependencies = (BABE00000000000000000006,);
+			fileSystemSynchronizedGroups = (BABE00000000000000000002,);
+			name = LiveScriberTests;
+			productName = LiveScriberTests;
+			productReference = BABE00000000000000000001;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		42ABD66D3007B24B000CE0A7 /* livescriber */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 42ABD6793007B24C000CE0A7 /* Build configuration list for PBXNativeTarget "livescriber" */;
@@ -110,6 +126,7 @@
 			projectRoot = "";
 			targets = (
 				42ABD66D3007B24B000CE0A7 /* livescriber */,
+				BABE00000000000000000003 /* LiveScriberTests */,
 			);
 		};
 /* End PBXProject section */
@@ -125,6 +142,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		BABE00000000000000000005 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		42ABD66A3007B24B000CE0A7 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -134,7 +152,37 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		BABE00000000000000000006 = {isa = PBXTargetDependency; target = 42ABD66D3007B24B000CE0A7; };
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		BABE00000000000000000007 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.livescriber.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/livescriber.app/Contents/MacOS/livescriber";
+			};
+			name = Debug;
+		};
+		BABE00000000000000000008 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.livescriber.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/livescriber.app/Contents/MacOS/livescriber";
+			};
+			name = Release;
+		};
 		42ABD6773007B24C000CE0A7 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -261,7 +309,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = livescriber/livescriber.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -270,7 +318,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.livescriber;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -292,7 +340,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = livescriber/livescriber.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -301,7 +349,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.livescriber;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -318,6 +366,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		BABE00000000000000000004 = {isa = XCConfigurationList; buildConfigurations = (BABE00000000000000000007, BABE00000000000000000008,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		42ABD6693007B24A000CE0A7 /* Build configuration list for PBXProject "livescriber" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

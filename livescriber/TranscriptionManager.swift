@@ -39,6 +39,13 @@ final class TranscriptionManager: ObservableObject {
     // lower latency / less context; larger = higher accuracy / more latency.
     // Read from the real-time transcription loop, set from the main actor.
     nonisolated(unsafe) private var chunkSeconds: Double = 1.5
+    nonisolated(unsafe) private var decoding = false
+    private(set) var decodeFailures = 0
+    var captureFailure: String? { systemCapture?.captureError }
+
+    var settled: Bool {
+        samplesLock.withLock { !decoding && !Self.hasSpeech(rawSamples) }
+    }
 
     // Thread-safe sample buffer — accessed from real-time audio callback
     nonisolated(unsafe) private var rawSamples: [Float] = []
@@ -47,7 +54,19 @@ final class TranscriptionManager: ObservableObject {
     /// Sets the transcription window length in seconds (clamped to a sane range).
     /// Takes effect on the next loop iteration, so it can be changed mid-session.
     func setChunkSeconds(_ seconds: Double) {
-        chunkSeconds = min(max(seconds, 1.5), 8.0)
+        samplesLock.withLock { chunkSeconds = Self.window(seconds) }
+    }
+
+    nonisolated static func window(_ seconds: Double) -> Double {
+        seconds.isFinite ? min(max(seconds, 1.5), 8.0) : 1.5
+    }
+
+    nonisolated static func takeChunk(_ samples: inout [Float], minimum: Int) -> [Float] {
+        guard samples.count >= minimum else { return [] }
+        let count = min(samples.count, minimum * 2)
+        let chunk = Array(samples.prefix(count))
+        samples.removeFirst(count)
+        return chunk
     }
 
     // MARK: - Model loading
@@ -173,7 +192,7 @@ final class TranscriptionManager: ObservableObject {
         }
         try await capture.start()
         systemCapture = capture
-        combinedMode = true   // Double-rate buffer: use larger chunks
+        samplesLock.withLock { combinedMode = true }
 
         loopTask = Task.detached(priority: .userInitiated) { [weak self] in
             await self?.transcriptionLoop(whisperKit: wk)
@@ -183,7 +202,7 @@ final class TranscriptionManager: ObservableObject {
     func stopCapture() {
         loopTask?.cancel()
         loopTask = nil
-        combinedMode = false
+        samplesLock.withLock { combinedMode = false }
         // Microphone path
         audioEngine?.inputNode.removeTap(onBus: 0)
         audioEngine?.stop()
@@ -225,24 +244,15 @@ final class TranscriptionManager: ObservableObject {
             guard !Task.isCancelled else { return }
 
             // Recompute each pass so live slider changes take effect immediately.
-            let windowSamples = Int(chunkSeconds * 16_000)
-            let minSamples    = combinedMode ? windowSamples * 2 : windowSamples
-            let chunkSamples  = minSamples * 2
-
             let chunk: [Float] = samplesLock.withLock {
-                if rawSamples.count >= chunkSamples {
-                    let r = Array(rawSamples.prefix(chunkSamples))
-                    rawSamples.removeFirst(chunkSamples)
-                    return r
-                } else if rawSamples.count >= minSamples {
-                    let r = rawSamples
-                    rawSamples.removeAll()
-                    return r
-                }
-                return []
+                let minimum = Int(chunkSeconds * 16_000) * (combinedMode ? 2 : 1)
+                let samples = Self.takeChunk(&rawSamples, minimum: minimum)
+                decoding = !samples.isEmpty
+                return samples
             }
 
             guard !chunk.isEmpty else { continue }
+            defer { samplesLock.withLock { decoding = false } }
 
             // Skip near-silent windows — Whisper hallucinates ("you you you",
             // [BLANK_AUDIO], [inaudible]) when fed silence or low-level room noise.
@@ -259,10 +269,10 @@ final class TranscriptionManager: ObservableObject {
 
                 // Hop back to main actor to call the callback
                 await MainActor.run { [weak self] in
-                    self?.onTranscript(text)
+                    if !Task.isCancelled { self?.onTranscript(text) }
                 }
             } catch {
-                // Non-fatal: continue loop on transcription error
+                await MainActor.run { self.decodeFailures += 1 }
             }
         }
     }
@@ -271,17 +281,17 @@ final class TranscriptionManager: ObservableObject {
 
     /// Energy gate: returns false for silent / low-level-noise windows so we don't
     /// feed Whisper audio it will hallucinate captions from.
-    nonisolated private static func hasSpeech(_ samples: [Float]) -> Bool {
+    nonisolated static func hasSpeech(_ samples: [Float]) -> Bool {
         guard !samples.isEmpty else { return false }
         var sumSquares: Float = 0
         for s in samples { sumSquares += s * s }
         let rms = (sumSquares / Float(samples.count)).squareRoot()
-        return rms > 0.005  // ~ -46 dBFS; below this is effectively silence
+        return rms.isFinite && rms > 0.005  // ~ -46 dBFS; below this is effectively silence
     }
 
     /// Strips Whisper's non-speech annotation tokens and collapses repeated-word
     /// hallucinations that slip past the energy gate.
-    nonisolated private static func cleanTranscript(_ text: String) -> String {
+    nonisolated static func cleanTranscript(_ text: String) -> String {
         var s = text
 
         // Remove bracketed / parenthesised annotations: [BLANK_AUDIO], [inaudible],

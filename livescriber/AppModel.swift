@@ -45,7 +45,8 @@ final class AppModel: ObservableObject {
     // MARK: - Managers (all @MainActor by same isolation)
 
     let transcription  = TranscriptionManager()
-    let sessionMgr     = SessionManager()
+    let sessionMgr: SessionManager
+    private let evaluation: Bool
     let audioDevices   = AudioDeviceManager()
 
     // MARK: - Persisted settings
@@ -85,14 +86,21 @@ final class AppModel: ObservableObject {
             case .hour4:  4 * 60 * 60
             }
         }
+
+        func deadline(from start: Date) -> Date? {
+            seconds.map { start.addingTimeInterval($0) }
+        }
     }
 
     // MARK: - Init
 
-    init() {
+    init(directory: URL? = nil, evaluation: Bool = false, prepare: Bool = true) {
+        self.evaluation = evaluation
+        sessionMgr = SessionManager(directory: directory)
         transcription.onTranscript = { [weak self] text in
             self?.handleTranscript(text)
         }
+        guard prepare else { return }
         alwaysOnTop = alwaysOnTopPref
         if let d = SessionDuration(rawValue: defaultDurationRaw) {
             targetDuration = d
@@ -102,7 +110,7 @@ final class AppModel: ObservableObject {
         transcription.setChunkSeconds(chunkSeconds)
 
         // Load devices eagerly so the Audio settings picker isn't empty on first open
-        audioDevices.loadDevices()
+        if !evaluation { audioDevices.loadDevices() }
 
         // Forward TranscriptionManager's objectWillChange so every view observing
         // AppModel (including SettingsView) re-renders when the model state changes.
@@ -130,6 +138,7 @@ final class AppModel: ObservableObject {
             .store(in: &cancellables)
 
         // Start loading the default model immediately in the background
+        guard !evaluation else { return }
         status = "Loading model…"
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -154,7 +163,7 @@ final class AppModel: ObservableObject {
     func startSession() async {
         guard !isRecording else { return }
 
-        guard await requestMicrophonePermission() else {
+        if !evaluation, !(await requestMicrophonePermission()) {
             errorMessage = "Microphone permission denied. Enable it in System Settings → Privacy."
             return
         }
@@ -175,12 +184,11 @@ final class AppModel: ObservableObject {
 
         updateEstimatedEndTime()
 
-        audioDevices.loadDevices()
-        let hasMic = audioDevices.selectedDeviceID != nil
+        if !evaluation { audioDevices.loadDevices() }
+        let route = CaptureRoute(system: captureSystemAudio, device: audioDevices.selectedDeviceID, evaluation: evaluation)
         let micName = audioDevices.selectedDeviceName
-        let deviceLabel = hasMic && captureSystemAudio ? "\(micName) + System Audio"
-                        : captureSystemAudio           ? "System Audio"
-                        :                               micName
+        let deviceLabel = route == .combined ? "\(micName) + System Audio"
+                        : route == .system ? "System Audio" : micName
         currentSessionFile = sessionMgr.createNewSession(
             deviceName: deviceLabel,
             duration: targetDuration
@@ -188,7 +196,7 @@ final class AppModel: ObservableObject {
         viewedEntries = liveEntries
 
         do {
-            if captureSystemAudio && hasMic {
+            if route == .combined {
                 do {
                     try await transcription.startCombinedCapture(deviceID: audioDevices.selectedDeviceID)
                 } catch {
@@ -203,7 +211,7 @@ final class AppModel: ObservableObject {
                     }
                     try transcription.startCapture(deviceID: audioDevices.selectedDeviceID)
                 }
-            } else if captureSystemAudio && !hasMic {
+            } else if route == .system {
                 try await transcription.startSystemAudioCapture()
             } else {
                 try transcription.startCapture(deviceID: audioDevices.selectedDeviceID)
@@ -298,21 +306,16 @@ final class AppModel: ObservableObject {
     }
 
     private func updateEstimatedEndTime() {
-        if let secs = targetDuration.seconds {
-            estimatedEndTime = Date().addingTimeInterval(secs)
-        } else {
-            estimatedEndTime = nil
-        }
+        estimatedEndTime = targetDuration.deadline(from: sessionStartTime ?? Date())
     }
 
     private func startTimer() {
         timerTask = Task { @MainActor in
             while !Task.isCancelled, isRecording {
                 try? await Task.sleep(for: .seconds(1))
-                guard isRecording else { break }
+                guard !Task.isCancelled, isRecording else { break }
                 if let start = sessionStartTime,
-                   let secs  = targetDuration.seconds,
-                   Date().timeIntervalSince(start) >= secs {
+                   let end = targetDuration.deadline(from: start), Date() >= end {
                     stopSession()
                 }
             }
@@ -448,10 +451,16 @@ final class AppModel: ObservableObject {
     // MARK: - Microphone permission
 
     private func requestMicrophonePermission() async -> Bool {
-        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        await Self.microphoneAccess(AVCaptureDevice.authorizationStatus(for: .audio)) {
+            await AVCaptureDevice.requestAccess(for: .audio)
+        }
+    }
+
+    static func microphoneAccess(_ status: AVAuthorizationStatus, request: () async -> Bool) async -> Bool {
+        switch status {
         case .authorized:   return true
         case .notDetermined:
-            return await AVCaptureDevice.requestAccess(for: .audio)
+            return await request()
         default:            return false
         }
     }

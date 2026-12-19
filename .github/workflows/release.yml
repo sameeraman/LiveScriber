@@ -1,0 +1,86 @@
+name: Promote tested main
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+concurrency:
+  group: publish-main
+  cancel-in-progress: false
+jobs:
+  certify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: verify
+        name: Match merged source tree to the owner-approved evaluation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          head=$(gh api "$repo/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at and .base.ref == "main") | .head.sha' | head -1)
+          test -n "$head"
+          run=$(gh api "$repo/actions/workflows/pr.yml/runs?event=pull_request&head_sha=$head&status=success" --jq '.workflow_runs[0].id // empty')
+          test -n "$run"
+          gh run download "$run" -n evaluation-report -D approved
+          test "$(cat approved/tree)" = "$(git rev-parse HEAD^{tree})"
+          jq -e --arg head "$head" '.commit == $head and (.windows | length) == 3' approved/baseline.json
+          jq --arg sha "$GITHUB_SHA" '.commit = $sha' approved/baseline.json > baseline.json
+          version=$(awk '/MARKETING_VERSION =/ {gsub(";", "", $3); print $3; exit}' livescriber.xcodeproj/project.pbxproj)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if ! git ls-remote --exit-code --tags https://github.com/"$GITHUB_REPOSITORY".git "refs/tags/v$version"; then
+            test -s "releases/$version.md"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: baseline-${{ github.sha }}
+          path: baseline.json
+          overwrite: true
+  package:
+    needs: certify
+    if: needs.certify.outputs.version != ''
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          bash ci/build.sh release
+          test "$(cat results/version)" = '${{ needs.certify.outputs.version }}'
+          cd results
+          shasum -a 256 LiveScriber.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release
+          path: |
+            results/LiveScriber.zip
+            results/SHA256SUMS
+  publish:
+    needs: [certify, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.certify.outputs.version }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "v$VERSION" LiveScriber.zip SHA256SUMS --target "$GITHUB_SHA" \
+            --title "LiveScriber $VERSION" --notes-file "releases/$VERSION.md"

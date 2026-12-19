@@ -6,6 +6,16 @@ import Combine
 import CoreAudio
 import AVFoundation
 
+enum CaptureRoute {
+    case system, microphone, combined
+
+    init(system: Bool, device: AudioDeviceID?, evaluation: Bool) {
+        if evaluation { self = .system }
+        else if system { self = device == nil ? .system : .combined }
+        else { self = .microphone }
+    }
+}
+
 struct AudioInputDevice: Identifiable, Hashable {
     let id: AudioDeviceID
     let name: String
@@ -39,14 +49,18 @@ final class AudioDeviceManager: ObservableObject {
             AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &propSize, &deviceIDs
         )
 
-        inputDevices = deviceIDs.compactMap { id in
+        let devices = deviceIDs.compactMap { id -> AudioInputDevice? in
             guard hasInputChannels(id), let name = deviceName(id) else { return nil }
             return AudioInputDevice(id: id, name: name, uid: deviceUID(id) ?? "")
         }
 
-        if selectedDeviceID == nil {
-            selectedDeviceID = defaultInputDeviceID() ?? inputDevices.first?.id
-        }
+        updateSelection(devices: devices, preferred: defaultInputDeviceID())
+    }
+
+    func updateSelection(devices: [AudioInputDevice], preferred: AudioDeviceID?) {
+        inputDevices = devices
+        guard !devices.contains(where: { $0.id == selectedDeviceID }) else { return }
+        selectedDeviceID = devices.first(where: { $0.id == preferred })?.id ?? devices.first?.id
     }
 
     // MARK: - Private helpers

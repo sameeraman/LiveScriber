@@ -1,0 +1,167 @@
+name: LiveScriber PR
+on: pull_request
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: pr-${{ github.event.number }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    name: Build and tests
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: bash ci/build.sh test
+      - name: Collect test counts and line coverage
+        if: always() && hashFiles('results/Tests.xcresult/Info.plist') != ''
+        run: |
+          xcrun xcresulttool get test-results summary --path results/Tests.xcresult > results/tests.json
+          xcrun xccov view --report --json results/Tests.xcresult > results/coverage.json
+          python3 - <<'PY'
+          import json
+          s = json.load(open('results/tests.json'))
+          print(s)
+          assert s['passedTests'] and not s['failedTests'] and not s['skippedTests']
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: tests
+          path: results/*.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: test-diagnostics
+          path: results/Tests.xcresult
+      - run: bash ci/build.sh release
+      - uses: actions/upload-artifact@v6
+        with:
+          name: application
+          path: results/LiveScriber.zip
+          if-no-files-found: error
+  scorer:
+    name: Scorer and fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: sha256sum -c SHA256SUMS
+        working-directory: Evaluation/Fixtures
+      - run: pip install jiwer==4.0.0 pytest
+      - run: python -m pytest -q ci --junitxml=pytest.xml
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: scoring
+          path: pytest.xml
+          if-no-files-found: error
+  approval:
+    name: Approve native evaluation
+    needs: [tests, scorer]
+    environment: native-evaluation
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'Approved for ${{ github.event.pull_request.head.sha }}'
+  native:
+    name: Native audio (${{ matrix.window }} s)
+    runs-on: macos-26
+    needs: approval
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        window: ['1.5', '3', '6']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: application
+      - run: |
+          ditto -x -k LiveScriber.zip "$RUNNER_TEMP"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install jiwer==4.0.0
+          "$RUNNER_TEMP/venv/bin/python" ci/native.py "$RUNNER_TEMP/livescriber.app/Contents/MacOS/livescriber" '${{ matrix.window }}'
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: native-${{ matrix.window }}
+          path: results
+          if-no-files-found: error
+  quality:
+    name: LiveScriber quality
+    needs: [tests, scorer, approval, native]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      CHECKS_OK: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: '{native-*,tests,scoring}'
+          path: report
+      - name: Retrieve exact main benchmark if available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=baseline-$BASE_SHA" --jq '.artifacts | map(select(.expired == false and .workflow_run.head_branch == "main")) | first.id // empty')
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > previous.zip
+            unzip previous.zip baseline.json -d previous
+          fi
+      - run: pip install jiwer==4.0.0
+      - name: Verify all nine native recordings
+        run: |
+          git rev-parse HEAD^{tree} > report/tree
+          python ci/report.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-report
+          path: report
+          if-no-files-found: error
+  comment:
+    name: Update PR report
+    needs: quality
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          name: evaluation-report
+          path: report
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require('fs');
+            const {owner, repo} = context.repo;
+            const issue_number = context.issue.number;
+            const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number:issue_number});
+            if (pr.head.sha !== context.payload.pull_request.head.sha) return;
+            const marker = '<!-- livescriber-ci -->';
+            const file = 'report/summary.md';
+            const body = marker + '\n' + (fs.existsSync(file) ? fs.readFileSync(file,'utf8') : `Evaluation unavailable. [Diagnostics](https://github.com/${owner}/${repo}/actions/runs/${context.runId})`);
+            const comments = await github.paginate(github.rest.issues.listComments,{owner, repo, issue_number});
+            const old = comments.find(c => c.user.login === 'github-actions[bot]' && c.body.startsWith(marker));
+            if (old) await github.rest.issues.updateComment({owner,repo,comment_id:old.id,body});
+            else await github.rest.issues.createComment({owner,repo,issue_number,body});
