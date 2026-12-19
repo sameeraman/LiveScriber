@@ -21,3 +21,7 @@ Packages/
 *.dmg
 *.zip
 dist/
+__pycache__/
+.pytest_cache/
+/results/
+/report/

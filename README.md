@@ -4,6 +4,8 @@
 
 # LiveScriber
 
+[CI, native audio benchmarks and release process](docs/ci.md)
+
 **Real-time, on-device live captioning for macOS that writes straight to Markdown.**
 
 LiveScriber listens to whatever your Mac is hearing — a Teams/Webex/Zoom call, a

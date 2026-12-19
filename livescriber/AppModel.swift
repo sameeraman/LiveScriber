@@ -86,6 +86,10 @@ final class AppModel: ObservableObject {
             case .hour4:  4 * 60 * 60
             }
         }
+
+        func deadline(from start: Date) -> Date? {
+            seconds.map { start.addingTimeInterval($0) }
+        }
     }
 
     // MARK: - Init
@@ -302,21 +306,16 @@ final class AppModel: ObservableObject {
     }
 
     private func updateEstimatedEndTime() {
-        if let secs = targetDuration.seconds {
-            estimatedEndTime = Date().addingTimeInterval(secs)
-        } else {
-            estimatedEndTime = nil
-        }
+        estimatedEndTime = targetDuration.deadline(from: sessionStartTime ?? Date())
     }
 
     private func startTimer() {
         timerTask = Task { @MainActor in
             while !Task.isCancelled, isRecording {
                 try? await Task.sleep(for: .seconds(1))
-                guard isRecording else { break }
+                guard !Task.isCancelled, isRecording else { break }
                 if let start = sessionStartTime,
-                   let secs  = targetDuration.seconds,
-                   Date().timeIntervalSince(start) >= secs {
+                   let end = targetDuration.deadline(from: start), Date() >= end {
                     stopSession()
                 }
             }

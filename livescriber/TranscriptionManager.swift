@@ -286,7 +286,7 @@ final class TranscriptionManager: ObservableObject {
         var sumSquares: Float = 0
         for s in samples { sumSquares += s * s }
         let rms = (sumSquares / Float(samples.count)).squareRoot()
-        return rms > 0.005  // ~ -46 dBFS; below this is effectively silence
+        return rms.isFinite && rms > 0.005  // ~ -46 dBFS; below this is effectively silence
     }
 
     /// Strips Whisper's non-speech annotation tokens and collapses repeated-word

@@ -45,6 +45,14 @@ final class SystemAudioCapture: NSObject, ObservableObject {
             exceptingWindows: []
         )
 
+        let config = Self.configuration()
+        let stream = SCStream(filter: filter, configuration: config, delegate: self)
+        try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: .global(qos: .userInitiated))
+        try await stream.startCapture()
+        scStream = stream
+    }
+
+    static func configuration() -> SCStreamConfiguration {
         let config = SCStreamConfiguration()
         config.capturesAudio = true
         config.excludesCurrentProcessAudio = true
@@ -57,14 +65,7 @@ final class SystemAudioCapture: NSObject, ObservableObject {
         config.showsCursor = false
         config.capturesShadowsOnly = false
 
-        let stream = SCStream(filter: filter, configuration: config, delegate: self)
-        do {
-            try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: .global(qos: .userInitiated))
-            try await stream.startCapture()
-        } catch {
-            throw error
-        }
-        scStream = stream
+        return config
     }
 
     func stop() {
