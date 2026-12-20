@@ -13,6 +13,9 @@ struct ContentView: View {
             DetailView()
         }
         .navigationSplitViewStyle(.balanced)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !model.isRecording { UpdateBanner(checker: model.updates) }
+        }
         .frame(minWidth: 650, minHeight: 430)
         .toolbar {
             // Recording indicator pill (left)

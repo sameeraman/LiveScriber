@@ -14,9 +14,9 @@ into a live, scrolling transcript you can select and copy from as it happens.
 Every session is saved as a plain Markdown file with timestamped entries, so it
 drops perfectly into Obsidian or any notes app.
 
-Everything runs **locally on Apple Silicon** using
-[WhisperKit](https://github.com/argmaxinc/WhisperKit). **No cloud. No database.
-No account. Nothing leaves your Mac.**
+Transcription runs **locally on Apple Silicon** using
+[WhisperKit](https://github.com/argmaxinc/WhisperKit). **No account required.
+Your audio and transcripts stay on your Mac.**
 
 <p align="center">
   <img src="images/screen_capture_1.png" width="820" alt="LiveScriber transcribing a live session, with the session browser in the sidebar">
@@ -121,7 +121,24 @@ write transcripts to disk. On first launch macOS will ask for:
 - **Screen Recording** — required by ScreenCaptureKit to capture system audio
   (this is how macOS gates system-audio access; no screen content is recorded).
 
-All processing is local. Transcripts are ordinary Markdown files you own.
+Speech processing is local. Model downloads and update checks use the network.
+The update checker requests public release metadata from GitHub, without audio,
+transcripts or account credentials.
+
+## Updating an existing installation
+
+Stop any active session and choose **Quit LiveScriber** from the menu bar.
+Download `LiveScriber.zip` from the [latest release](../../releases/latest),
+unzip it and drag the new app into the same folder as your previous copy.
+Choose **Replace**, then open it. No uninstall is needed. Saved transcripts in
+`~/Documents/livescriber/`, settings and cached models live outside the app.
+macOS may ask for permissions again because releases are ad-hoc signed.
+
+Starting with 1.3.0, LiveScriber checks GitHub for a stable release on first
+launch and once a day thereafter. Use **Check for Updates…** in the menu bar to
+check immediately or turn off **Check Automatically Every Day**. A new release
+appears in the menu and in the idle window. Dismissing the banner hides it for
+that version only. Updates are never installed automatically.
 
 ---
 

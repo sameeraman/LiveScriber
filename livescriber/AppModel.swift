@@ -45,6 +45,7 @@ final class AppModel: ObservableObject {
     // MARK: - Managers (all @MainActor by same isolation)
 
     let transcription  = TranscriptionManager()
+    let updates = UpdateChecker()
     let sessionMgr: SessionManager
     private let evaluation: Bool
     let audioDevices   = AudioDeviceManager()
@@ -139,6 +140,7 @@ final class AppModel: ObservableObject {
 
         // Start loading the default model immediately in the background
         guard !evaluation else { return }
+        updates.schedule()
         status = "Loading model…"
         Task { @MainActor [weak self] in
             guard let self else { return }
