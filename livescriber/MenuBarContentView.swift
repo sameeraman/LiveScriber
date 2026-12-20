@@ -84,6 +84,10 @@ struct MenuBarContentView: View {
 
             Divider()
 
+            UpdateMenu(checker: model.updates)
+
+            Divider()
+
             Button("Quit LiveScriber") {
                 if model.isRecording { model.stopSession() }
                 NSApp.terminate(nil)
