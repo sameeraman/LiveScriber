@@ -4,7 +4,7 @@
 
 # LiveScriber
 
-[CI/CD architecture](#6-the-new-cicd-architecture) · [Testing and release guide](docs/ci.md)
+[CI/CD architecture](docs/ci.md#architecture-diagram) · [Testing and release guide](docs/ci.md)
 
 **Real-time, on-device live captioning for macOS that writes straight to Markdown.**
 
@@ -238,46 +238,7 @@ MP3s through macOS system audio. Each Mac uses a different Whisper Base caption
 window. The PR report shows how accurately LiveScriber transcribed each clip
 and how the results compare with `main`.
 
-```mermaid
-flowchart TD
-    A[Pull request created or updated] --> B[GitHub Actions]
-    B --> C[macos-26: Xcode build and Swift tests]
-    B --> D[Ubuntu: scorer tests and fixture checksums]
-    C --> E{Automatic checks passed?}
-    D --> E
-    E -- No --> F[Report failure and block merge]
-    E -- Yes --> G[Request approval from sameeraman]
-    G --> H{Approve native evaluation?}
-    H -- Rejected --> F
-    H -- Yes --> I[Native audio evaluation matrix]
-    I --> J[macos-26: Base 1.5 s]
-    I --> K[macos-26: Base 3 s]
-    I --> L[macos-26: Base 6 s]
-    J --> M[Play three MP3s]
-    K --> N[Play three MP3s]
-    L --> O[Play three MP3s]
-    M --> P[Aggregate nine evaluations]
-    N --> P
-    O --> P
-    P --> Q[Calculate accuracy and word error rate]
-    Q --> R[Compare with matching main baseline]
-    R --> S[Generate HTML report and update PR]
-    S --> T{Quality checks passed?}
-    T -- No --> F
-    T -- Yes --> U[Owner reviews results]
-    U -- Owner merges PR --> V[Verify merged source tree]
-    V --> W[Store new evaluation baseline]
-    W --> X{New version?}
-    X -- No --> Y[Keep existing release]
-    X -- Yes --> Z[Build and verify release]
-    Z --> AA[Publish GitHub Release]
-
-    style G fill:#fff2cc,color:#000
-    style I fill:#d9eaff,color:#000
-    style Q fill:#e9d8fd,color:#000
-    style S fill:#d5f5e3,color:#000
-    style AA fill:#b7e4c7,color:#000
-```
+[View the CI/CD architecture diagram](docs/ci.md#architecture-diagram)
 
 **Approving the evaluation does not merge the PR.** Missing test evidence blocks
 the merge. Accuracy changes are advisory: the owner reviews the scores,
